@@ -1,0 +1,51 @@
+name: Lip Sync Wav2Lip
+
+on:
+  workflow_dispatch:
+
+jobs:
+  lipsync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install FFmpeg dan dependensi Python
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          pip install --quiet torch==2.1.0+cpu torchvision==0.16.0+cpu --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet librosa==0.10.1 opencv-python-headless==4.8.1.78 numpy==1.26.1 scipy==1.11.3 tqdm
+
+      - name: Siapkan Wav2Lip dan bobot model
+        run: |
+          git clone --depth 1 https://github.com/Rudrabha/Wav2Lip.git wav2lip
+          mkdir -p wav2lip/checkpoints out
+          curl -L -o wav2lip/checkpoints/wav2lip.pth https://github.com/anothermartz/Easy-Wav2Lip/releases/download/Prerequesits/Wav2Lip.pth
+          ls -lh wav2lip/checkpoints/
+          sed -i 's/librosa.filters.mel(hp.sample_rate, hp.n_fft,/librosa.filters.mel(sr=hp.sample_rate, n_fft=hp.n_fft,/' wav2lip/audio.py
+          ffmpeg -y -v error -i assets/claymation.webp assets/claymation.png
+          ffmpeg -y -v error -i assets/ucapan-jumat.mp3 -ar 16000 assets/ucapan-jumat.wav
+
+      - name: Jalankan lip-sync
+        working-directory: wav2lip
+        run: |
+          python inference.py \
+            --checkpoint_path checkpoints/wav2lip.pth \
+            --face ../assets/claymation.png \
+            --audio ../assets/ucapan-jumat.wav \
+            --outfile ../out/lipsync.mp4 \
+            --fps 25 --resize_factor 2 \
+            --face_det_batch_size 4 --wav2lip_batch_size 32
+          ls -lh ../out/
+
+      - name: Upload hasil
+        uses: actions/upload-artifact@v4
+        with:
+          name: hasil-lipsync
+          path: out/*.mp4
+          retention-days: 30
